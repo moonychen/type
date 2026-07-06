@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>單字保衛戰 - 霓虹粒子版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 復古霓虹色彩變數 */
+        :root {
+            --neon-pink: #ff00ff;
+            --neon-blue: #00ffff;
+            --neon-green: #00ff00;
+            --neon-purple: #bc13fe;
+        }
+
+        /* 霓虹文字發光效果 */
+        .neon-text-pink {
+            text-shadow: 0 0 5px #fff, 0 0 10px #fff, 0 0 20px var(--neon-pink), 0 0 40px var(--neon-pink), 0 0 80px var(--neon-pink), 0 0 90px var(--neon-pink);
+        }
+        .neon-text-blue {
+            text-shadow: 0 0 5px #fff, 0 0 10px #fff, 0 0 20px var(--neon-blue), 0 0 40px var(--neon-blue), 0 0 80px var(--neon-blue), 0 0 90px var(--neon-blue);
+        }
+        .neon-text-green {
+            text-shadow: 0 0 5px #fff, 0 0 10px #fff, 0 0 20px var(--neon-green), 0 0 40px var(--neon-green), 0 0 80px var(--neon-green), 0 0 90px var(--neon-green);
+        }
+
+        /* 霓虹邊框發光效果 */
+        .neon-box-blue {
+            box-shadow: 0 0 5px var(--neon-blue), 0 0 10px var(--neon-blue), inset 0 0 5px var(--neon-blue), inset 0 0 10px var(--neon-blue);
+            border-color: var(--neon-blue) !important;
+        }
+        .neon-box-pink {
+            box-shadow: 0 0 5px var(--neon-pink), 0 0 10px var(--neon-pink), inset 0 0 5px var(--neon-pink), inset 0 0 10px var(--neon-pink);
+            border-color: var(--neon-pink) !important;
+        }
+        .neon-box-green {
+            box-shadow: 0 0 5px var(--neon-green), 0 0 10px var(--neon-green), inset 0 0 5px var(--neon-green), inset 0 0 10px var(--neon-green);
+            border-color: var(--neon-green) !important;
+        }
+        
+        /* 自訂動畫：單字答對時的消失效果 */
+        .word-success {
+            color: var(--neon-green) !important;
+            text-shadow: 0 0 10px #fff, 0 0 20px var(--neon-green), 0 0 40px var(--neon-green);
+            transform: scale(1.5) rotate(-5deg);
+            opacity: 0;
+            transition: all 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        
+        /* 鍵盤按鈕樣式 */
+        .keyboard-btn {
+            background: linear-gradient(145deg, #1a202c, #2d3748);
+            box-shadow: 5px 5px 10px #111827, -5px -5px 10px #374151;
+            border: 2px solid #4a5568;
+            transition: all 0.1s;
+        }
+        .keyboard-btn:active, .keyboard-btn.active {
+            box-shadow: inset 5px 5px 10px #111827, inset -5px -5px 10px #374151;
+            transform: translateY(2px);
+        }
+
+        /* 避免使用者選取文字 */
+        body {
+            -webkit-user-select: none;
+            user-select: none;
+            background-color: #0a0a0a;
+        }
+
+        /* 粒子容器 */
+        #particle-container {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 100;
+        }
+        .particle {
+            position: absolute;
+            border-radius: 50%;
+            pointer-events: none;
+        }
+
+        /* 輸入框閃爍游標修復 (避免在防選取環境下無法輸入) */
+        input[type="text"] {
+            -webkit-user-select: text;
+            user-select: text;
+            /* 避免 iOS Safari 點擊輸入框時自動放大畫面 */
+            font-size: 16px;
+        }
+    </style>
+</head>
+<body class="text-white overflow-hidden h-screen w-screen flex flex-col font-sans">
+
+    <!-- 粒子特效層 -->
+    <div id="particle-container"></div>
+
+    <!-- 遊戲標頭 (分數、時間與血量) -->
+    <header class="flex justify-between items-center p-2 sm:p-4 bg-gray-900/80 shadow-lg z-10 border-b border-gray-800 backdrop-blur-md shrink-0">
+        <div class="flex gap-3 sm:gap-6 items-baseline">
+            <div class="font-bold tracking-wide neon-text-blue text-[clamp(1rem,3vw,1.5rem)]">
+                SCORE: <span id="score" class="text-yellow-400 font-mono ml-1 neon-text-pink text-[clamp(1.25rem,4vw,1.875rem)]">0</span>
+            </div>
+            <div class="font-bold tracking-wide neon-text-green text-[clamp(1rem,3vw,1.5rem)]">
+                TIME: <span id="timer" class="font-mono ml-1 text-[clamp(1.25rem,4vw,1.875rem)]">30</span>
+            </div>
+        </div>
+        <div class="flex space-x-1 text-[clamp(1.25rem,4vw,1.875rem)]" id="lives">
+            <!-- 愛心會由 JS 動態生成 -->
+        </div>
+    </header>
+
+    <!-- 遊戲掉落區 -->
+    <main id="game-area" class="flex-grow relative overflow-hidden bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-gray-900 via-black to-gray-900">
+        <!-- 網格背景效果 -->
+        <div class="absolute inset-0 opacity-20" style="background-image: linear-gradient(rgba(0, 255, 255, 0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(0, 255, 255, 0.1) 1px, transparent 1px); background-size: 20px 20px; perspective: 1000px; transform: rotateX(60deg) scale(2);"></div>
+    </main>
+
+    <!-- 虛擬鍵盤區 -->
+    <section id="keyboard" class="bg-gray-900/90 p-1 pb-safe sm:p-2 shadow-[0_-10px_15px_-3px_rgba(0,0,0,0.5)] flex flex-col gap-[clamp(0.125rem,1vh,0.5rem)] justify-center items-center z-10 backdrop-blur-md border-t border-gray-800 shrink-0">
+        <!-- 鍵盤列會由 JS 動態生成 -->
+    </section>
+
+    <!-- 開始畫面 -->
+    <div id="start-screen" class="absolute inset-0 bg-black/90 flex flex-col justify-center items-center z-50 backdrop-blur-sm transition-opacity duration-300">
+        <h1 class="font-extrabold mb-4 sm:mb-6 text-transparent bg-clip-text bg-gradient-to-r from-pink-500 via-purple-500 to-blue-500 neon-text-pink tracking-widest text-center text-[clamp(2.5rem,8vw,5rem)] leading-tight">WORD<br class="sm:hidden"> DEFENDER</h1>
+        <p class="mb-6 sm:mb-10 text-gray-300 text-center max-w-md px-4 leading-relaxed neon-text-blue text-[clamp(1rem,3vw,1.25rem)]">
+            30秒內保護單字不掉落地面！<br>
+            輸入 <span class="text-yellow-400 font-bold text-[clamp(1.5rem,4vw,2rem)] neon-text-green">_</span> 遺失的字母。
+        </p>
+        <div class="flex flex-col gap-3 sm:gap-4 w-[80%] max-w-[300px]">
+            <button id="start-btn" class="w-full py-[clamp(0.75rem,2vh,1.5rem)] bg-transparent hover:bg-pink-500/20 rounded-full font-bold transition-all neon-box-pink text-pink-400 hover:text-white tracking-wider text-[clamp(1.25rem,3vw,1.5rem)]">
+                START GAME
+            </button>
+            <button id="view-leaderboard-btn" class="w-full py-[clamp(0.5rem,1.5vh,1rem)] bg-transparent hover:bg-blue-500/20 rounded-full font-bold transition-all neon-box-blue text-blue-400 hover:text-white tracking-wider text-[clamp(1rem,2.5vw,1.25rem)]">
+                LEADERBOARD
+            </button>
+        </div>
+    </div>
+
+    <!-- 遊戲結束畫面 (輸入名字) -->
+    <div id="game-over-screen" class="absolute inset-0 bg-black/95 flex flex-col justify-center items-center z-50 backdrop-blur-sm hidden">
+        <h1 class="font-bold mb-2 sm:mb-4 text-red-500 neon-text-pink text-[clamp(3rem,10vw,5rem)]">TIME'S UP!</h1>
+        <p class="mb-6 sm:mb-8 text-gray-200 neon-text-blue text-[clamp(1.25rem,4vw,2rem)]">FINAL SCORE: <span id="final-score" class="text-yellow-400 font-mono font-bold ml-2 neon-text-green text-[clamp(2rem,6vw,3rem)]">0</span></p>
+        
+        <div class="flex flex-col items-center gap-3 sm:gap-4 w-[80%] max-w-xs">
+            <input type="text" id="player-name" placeholder="ENTER NAME" maxlength="10" autocomplete="off" 
+                class="w-full bg-transparent border-2 border-blue-500 rounded-lg px-4 py-[clamp(0.75rem,2vh,1rem)] text-center text-white font-bold uppercase placeholder-gray-600 focus:outline-none focus:border-pink-500 neon-box-blue transition-colors text-[clamp(1.25rem,4vw,1.5rem)]">
+            
+            <button id="submit-score-btn" class="w-full py-[clamp(0.75rem,2vh,1rem)] bg-transparent hover:bg-green-500/20 rounded-lg font-bold transition-all neon-box-green text-green-400 hover:text-white tracking-wider text-[clamp(1.25rem,3vw,1.5rem)]">
+                SUBMIT
+            </button>
+        </div>
+    </div>
+
+    <!-- 排行榜畫面 -->
+    <div id="leaderboard-screen" class="absolute inset-0 bg-black/95 flex flex-col justify-center items-center z-50 backdrop-blur-sm hidden px-4">
+        <h1 class="font-bold mb-4 sm:mb-6 text-transparent bg-clip-text bg-gradient-to-r from-green-400 to-blue-500 neon-text-green tracking-widest text-center text-[clamp(2.5rem,8vw,4rem)]">TOP 5</h1>
+        
+        <div class="bg-gray-900/80 border-2 border-blue-500 rounded-xl p-3 sm:p-6 w-full max-w-md neon-box-blue mb-6 sm:mb-8">
+            <ul id="leaderboard-list" class="flex flex-col gap-2 sm:gap-3 font-mono text-gray-200 text-[clamp(1rem,3.5vw,1.5rem)]">
+                <!-- 動態插入排名 -->
+            </ul>
+        </div>
+        
+        <div class="flex flex-col sm:flex-row justify-center gap-3 sm:gap-4 w-full max-w-md">
+            <button id="restart-btn" class="flex-1 py-[clamp(0.75rem,2vh,1rem)] bg-transparent hover:bg-pink-500/20 rounded-full font-bold transition-all neon-box-pink text-pink-400 hover:text-white tracking-wider text-[clamp(1rem,2.5vw,1.25rem)]">
+                PLAY AGAIN
+            </button>
+            <button id="back-menu-btn" class="flex-1 py-[clamp(0.75rem,2vh,1rem)] bg-transparent hover:bg-blue-500/20 rounded-full font-bold transition-all neon-box-blue text-blue-400 hover:text-white tracking-wider text-[clamp(1rem,2.5vw,1.25rem)]">
+                MAIN MENU
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // 國小常見英文單字庫
+        const wordList = [
+            'APPLE', 'BANANA', 'TIGER', 'WATER', 'MONKEY', 
+            'SCHOOL', 'FLOWER', 'ORANGE', 'PENCIL', 'RABBIT', 
+            'MOUSE', 'CLOCK', 'HAPPY', 'GREEN', 'YELLOW',
+            'SPACE', 'ROBOT', 'LASER', 'ALIEN', 'PLANET'
+        ];
+
+        // 遊戲狀態變數
+        let score = 0;
+        let lives = 3;
+        let timeLeft = 30;
+        let isPlaying = false;
+        let currentWord = null;
+        let animationId;
+        let timerInterval;
+        let lastTime = 0;
+        let particles = [];
+        
+        // 難度設定 (改為百分比，適應各種螢幕高度)
+        const baseSpeedPercent = 12; // 基礎掉落速度: 每秒掉落畫面高度的 12%
+        const speedIncrementPercent = 1; // 難度提升: 每得 10 分增加 1% 高度/秒
+
+        // DOM 元素
+        const gameArea = document.getElementById('game-area');
+        const scoreEl = document.getElementById('score');
+        const timerEl = document.getElementById('timer');
+        const livesEl = document.getElementById('lives');
+        const particleContainer = document.getElementById('particle-container');
+        
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const leaderboardScreen = document.getElementById('leaderboard-screen');
+        const finalScoreEl = document.getElementById('final-score');
+        const playerNameInput = document.getElementById('player-name');
+        const leaderboardList = document.getElementById('leaderboard-list');
+
+        // ==== 音效系統 (Web Audio API) ====
+        let audioCtx;
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playSound(type, freqStart, freqEnd, duration, volume = 0.1) {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            osc.type = type;
+            osc.frequency.setValueAtTime(freqStart, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(freqEnd, audioCtx.currentTime + duration);
+            
+            gainNode.gain.setValueAtTime(volume, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        function playCorrectSound() {
+            // 升調的清脆聲音
+            playSound('sine', 600, 1200, 0.15, 0.15);
+            setTimeout(() => playSound('sine', 800, 1600, 0.1, 0.1), 100);
+        }
+
+        function playWrongSound() {
+            // 降調的低沉警告聲
+            playSound('sawtooth', 300, 100, 0.3, 0.2);
+        }
+
+        function playGameOverSound() {
+            playSound('square', 200, 50, 0.8, 0.2);
+        }
+
+        function playTickSound(urgent) {
+            if (urgent) {
+                // 倒數最後 5 秒：急促、較大聲的高頻警告聲
+                playSound('sine', 800, 800, 0.1, 0.15);
+            } else {
+                // 一般倒數：穩定、低沉的背景滴答聲
+                playSound('sine', 400, 400, 0.05, 0.05);
+            }
+        }
+
+        // ==== 語音朗讀系統 (Web Speech API TTS) ====
+        function speakWord(word) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel(); // 取消之前的發音，避免快速連續答對時造成延遲堆疊
+                const utterance = new SpeechSynthesisUtterance(word.toLowerCase());
+                utterance.lang = 'en-US'; // 指定為美式英文發音
+                utterance.rate = 1.0;     // 正常語速
+                window.speechSynthesis.speak(utterance);
+            }
+        }
+
+        // ==== 粒子系統 ====
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x; this.y = y; this.color = color;
+                this.size = Math.random() * 5 + 2;
+                this.speedX = Math.random() * 8 - 4;
+                this.speedY = Math.random() * 8 - 4;
+                this.gravity = 0.1;
+                this.life = 1;
+                this.decay = Math.random() * 0.02 + 0.015;
+                
+                this.el = document.createElement('div');
+                this.el.className = 'particle';
+                this.el.style.backgroundColor = this.color;
+                this.el.style.boxShadow = `0 0 ${this.size * 2}px ${this.color}, 0 0 ${this.size * 4}px ${this.color}`;
+                particleContainer.appendChild(this.el);
+                this.updateStyle();
+            }
+            update() {
+                this.speedY += this.gravity;
+                this.x += this.speedX; this.y += this.speedY;
+                this.life -= this.decay;
+                this.updateStyle();
+            }
+            updateStyle() {
+                this.el.style.width = `${this.size}px`;
+                this.el.style.height = `${this.size}px`;
+                this.el.style.left = `${this.x}px`;
+                this.el.style.top = `${this.y}px`;
+                this.el.style.opacity = this.life;
+            }
+        }
+
+        function createExplosion(x, y, color, count = 30) {
+            for (let i = 0; i < count; i++) particles.push(new Particle(x, y, color));
+        }
+
+        function updateParticles() {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                particles[i].update();
+                if (particles[i].life <= 0) {
+                    particles[i].el.remove();
+                    particles.splice(i, 1);
+                }
+            }
+            if (isPlaying || particles.length > 0) requestAnimationFrame(updateParticles);
+        }
+
+        // ==== 遊戲核心邏輯 ====
+        function initKeyboard() {
+            const layout = [
+                ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
+                ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L'],
+                ['Z', 'X', 'C', 'V', 'B', 'N', 'M']
+            ];
+            const kbContainer = document.getElementById('keyboard');
+            kbContainer.innerHTML = '';
+
+            layout.forEach((row, rowIndex) => {
+                const rowEl = document.createElement('div');
+                rowEl.className = 'flex justify-center gap-[clamp(0.125rem,1vw,0.25rem)] w-full max-w-3xl px-1';
+                
+                // 動態調整排縮排，讓鍵盤更像實體鍵盤佈局
+                if (rowIndex === 1) rowEl.style.paddingLeft = 'clamp(1rem, 5vw, 2rem)';
+                if (rowIndex === 1) rowEl.style.paddingRight = 'clamp(1rem, 5vw, 2rem)';
+                if (rowIndex === 2) rowEl.style.paddingLeft = 'clamp(2.5rem, 10vw, 4rem)';
+                if (rowIndex === 2) rowEl.style.paddingRight = 'clamp(2.5rem, 10vw, 4rem)';
+
+                row.forEach(key => {
+                    const btn = document.createElement('button');
+                    btn.id = `key-${key}`;
+                    btn.textContent = key;
+                    // 使用 clamp 讓按鈕在小手機和大螢幕間自動調整高度和字體，並加入 min-h 確保可點擊區域
+                    btn.className = `flex-1 min-h-[40px] py-[clamp(0.5rem,1.5vh,1rem)] rounded-md text-white font-bold text-[clamp(1rem,3vw,1.5rem)] keyboard-btn neon-text-blue select-none touch-manipulation`;
+                    
+                    const handleTap = (e) => {
+                        e.preventDefault();
+                        if(e.pointerType !== 'touch' && e.type === 'touchstart') return; // 防止重複觸發
+                        handleInput(key);
+                        simulateKeyPress(key);
+                    };
+
+                    btn.addEventListener('touchstart', handleTap);
+                    btn.addEventListener('mousedown', (e) => { if (e.pointerType !== 'touch') handleTap(e); });
+                    rowEl.appendChild(btn);
+                });
+                kbContainer.appendChild(rowEl);
+            });
+        }
+
+        function updateHearts() {
+            livesEl.innerHTML = '';
+            for (let i = 0; i < 3; i++) {
+                const heart = document.createElement('span');
+                heart.textContent = '❤️';
+                if (i < lives) {
+                    heart.className = 'neon-text-pink transition-all duration-300 transform hover:scale-110 inline-block';
+                    heart.style.filter = 'drop-shadow(0 0 5px var(--neon-pink))';
+                } else {
+                    heart.className = 'grayscale opacity-30 scale-75 transition-all duration-500 inline-block';
+                }
+                livesEl.appendChild(heart);
+            }
+        }
+
+        function spawnWord() {
+            if (!isPlaying) return;
+
+            const wordText = wordList[Math.floor(Math.random() * wordList.length)];
+            const missingIndex = Math.floor(Math.random() * wordText.length);
+            const missingLetter = wordText[missingIndex];
+            
+            const displayChars = wordText.split('');
+            displayChars[missingIndex] = '_';
+            
+            const el = document.createElement('div');
+            const neonClass = Math.random() > 0.5 ? 'neon-text-blue' : 'neon-text-green';
+            el.className = `absolute font-mono font-bold tracking-[0.3em] sm:tracking-[0.5em] text-white ${neonClass}`;
+            // 將單字大小使用 clamp 進行更極端的響應式調整
+            el.style.fontSize = 'clamp(1.25rem, 6vw, 3rem)'; 
+            el.textContent = displayChars.join(' ');
+            
+            gameArea.appendChild(el);
+
+            requestAnimationFrame(() => {
+                if (!isPlaying) return;
+                const rect = el.getBoundingClientRect();
+                const areaWidth = gameArea.clientWidth;
+                
+                // 確保 X 軸生成位置安全，不會超出邊界
+                const maxSafeX = Math.max(0, areaWidth - rect.width - 20);
+                const minSafeX = 10;
+                const x = minSafeX + Math.random() * (maxSafeX - minSafeX);
+                
+                // 動態計算當前難度的速度百分比
+                const currentSpeedPercent = baseSpeedPercent + Math.floor(score / 10) * speedIncrementPercent;
+
+                currentWord = {
+                    text: wordText, missingIndex, missingLetter, el, x,
+                    y: -rect.height, 
+                    speedPercent: currentSpeedPercent // 儲存百分比而非固定像素
+                };
+                
+                el.style.left = `${x}px`;
+                el.style.top = `${currentWord.y}px`;
+            });
+        }
+
+        function gameLoop(timestamp) {
+            if (!isPlaying) return;
+
+            if (!lastTime) lastTime = timestamp;
+            const dt = (timestamp - lastTime) / 1000;
+            lastTime = timestamp;
+
+            if (currentWord && currentWord.el) {
+                const areaHeight = gameArea.clientHeight;
+                
+                // 將百分比速度轉換為實際的像素/秒速度 (根據當下視窗高度)
+                const currentSpeedPx = (currentWord.speedPercent / 100) * areaHeight;
+                
+                currentWord.y += currentSpeedPx * dt;
+                currentWord.el.style.top = `${currentWord.y}px`;
+
+                if (currentWord.y > areaHeight) {
+                    handleMiss();
+                }
+            }
+
+            if (isPlaying) {
+                animationId = requestAnimationFrame(gameLoop);
+            }
+        }
+
+        function handleInput(letter) {
+            if (!isPlaying || !currentWord) return;
+            initAudio(); // 確保音效解鎖
+
+            const inputChar = letter.toUpperCase();
+
+            if (inputChar === currentWord.missingLetter) {
+                // 答對
+                playCorrectSound();
+                speakWord(currentWord.text); // 唸出正確單字
+                const el = currentWord.el;
+                const rect = el.getBoundingClientRect();
+                
+                createExplosion(rect.left + rect.width / 2, rect.top + rect.height / 2, '#00ff00', 40);
+                createExplosion(rect.left + rect.width / 2, rect.top + rect.height / 2, '#ffff00', 20);
+
+                el.textContent = currentWord.text.split('').join(' ');
+                el.classList.add('word-success');
+                
+                score += 10;
+                scoreEl.textContent = score;
+                currentWord = null;
+                
+                setTimeout(() => {
+                    if (el.parentNode) el.remove();
+                    if (isPlaying) spawnWord();
+                }, 500);
+
+            } else {
+                // 答錯
+                playWrongSound();
+                flashKeyboardRed(inputChar);
+                const btn = document.getElementById(`key-${inputChar}`);
+                if (btn) {
+                    const rect = btn.getBoundingClientRect();
+                    createExplosion(rect.left + rect.width / 2, rect.top + rect.height / 2, '#ff0055', 30);
+                }
+            }
+        }
+
+        function handleMiss() {
+            playWrongSound();
+            const hearts = livesEl.children;
+            if (hearts.length >= lives) {
+                const lastHeart = hearts[lives - 1];
+                const rect = lastHeart.getBoundingClientRect();
+                createExplosion(rect.left + rect.width / 2, rect.top + rect.height / 2, '#ff0000', 40);
+            }
+
+            lives--;
+            updateHearts();
+            
+            const flash = document.createElement('div');
+            flash.className = 'absolute inset-0 bg-red-600/30 z-20 pointer-events-none transition-opacity duration-300 mix-blend-overlay';
+            gameArea.appendChild(flash);
+            setTimeout(() => { flash.style.opacity = '0'; }, 50);
+            setTimeout(() => { if (flash.parentNode) flash.remove(); }, 350);
+
+            if (currentWord && currentWord.el) currentWord.el.remove();
+            currentWord = null;
+
+            if (lives > 0) {
+                spawnWord();
+            } else {
+                gameOver("OUT OF LIVES!");
+            }
+        }
+
+        // ==== 計時器系統 ====
+        function updateTimerDisplay() {
+            timerEl.textContent = timeLeft;
+            if (timeLeft <= 5) {
+                timerEl.classList.add('neon-text-pink');
+                timerEl.classList.remove('text-white');
+            } else {
+                timerEl.classList.remove('neon-text-pink');
+                timerEl.classList.add('text-white');
+            }
+        }
+
+        function startTimer() {
+            updateTimerDisplay();
+            timerInterval = setInterval(() => {
+                if (!isPlaying) return;
+                timeLeft--;
+                updateTimerDisplay();
+                
+                // 播放滴答聲 (如果大於 0 秒)
+                if (timeLeft > 0) {
+                    playTickSound(timeLeft <= 5);
+                }
+                
+                if (timeLeft <= 0) {
+                    gameOver("TIME'S UP!");
+                }
+            }, 1000);
+        }
+
+        // ==== 排行榜系統 (LocalStorage) ====
+        function getLeaderboard() {
+            const data = localStorage.getItem('wordDefenderScores');
+            return data ? JSON.parse(data) : [];
+        }
+
+        function saveScore(name, score) {
+            const scores = getLeaderboard();
+            scores.push({ name: name || 'ANONYMOUS', score: score, date: new Date().toISOString() });
+            // 排序並取前 5 名
+            scores.sort((a, b) => b.score - a.score);
+            const topScores = scores.slice(0, 5);
+            localStorage.setItem('wordDefenderScores', JSON.stringify(topScores));
+        }
+
+        function showLeaderboard() {
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            leaderboardScreen.classList.remove('hidden');
+            
+            const scores = getLeaderboard();
+            leaderboardList.innerHTML = '';
+            
+            if (scores.length === 0) {
+                leaderboardList.innerHTML = '<li class="text-center text-gray-500 py-4">NO SCORES YET</li>';
+            } else {
+                scores.forEach((entry, index) => {
+                    const li = document.createElement('li');
+                    li.className = 'flex justify-between items-center border-b border-gray-800 pb-2';
+                    // 根據名次給予不同顏色
+                    const rankColor = index === 0 ? 'text-yellow-400 neon-text-pink' : 
+                                      index === 1 ? 'text-gray-300' : 
+                                      index === 2 ? 'text-amber-600' : 'text-blue-300';
+                    li.innerHTML = `
+                        <span class="${rankColor}">#${index + 1} ${entry.name}</span>
+                        <span class="text-green-400 neon-text-green font-bold">${entry.score}</span>
+                    `;
+                    leaderboardList.appendChild(li);
+                });
+            }
+        }
+
+        // ==== 流程控制 ====
+        function flashKeyboardRed(letter) {
+            const btn = document.getElementById(`key-${letter}`);
+            if (btn) {
+                btn.classList.add('neon-box-pink', 'text-pink-500', 'shake-animation');
+                setTimeout(() => btn.classList.remove('neon-box-pink', 'text-pink-500', 'shake-animation'), 250);
+            }
+        }
+
+        function simulateKeyPress(letter) {
+            const btn = document.getElementById(`key-${letter}`);
+            if (btn) {
+                btn.classList.add('active');
+                setTimeout(() => btn.classList.remove('active'), 100);
+            }
+        }
+
+        function startGame() {
+            initAudio(); // 啟動音效引擎
+            
+            score = 0;
+            lives = 3;
+            timeLeft = 30; // 30秒倒數
+            isPlaying = true;
+            lastTime = 0;
+            
+            scoreEl.textContent = score;
+            updateHearts();
+            initKeyboard();
+            
+            gameArea.innerHTML = '<div class="absolute inset-0 opacity-20" style="background-image: linear-gradient(rgba(0, 255, 255, 0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(0, 255, 255, 0.1) 1px, transparent 1px); background-size: 20px 20px; perspective: 1000px; transform: rotateX(60deg) scale(2);"></div>';
+            particleContainer.innerHTML = '';
+            particles = [];
+            
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            leaderboardScreen.classList.add('hidden');
+            playerNameInput.value = '';
+            
+            clearInterval(timerInterval);
+            startTimer();
+            spawnWord();
+            animationId = requestAnimationFrame(gameLoop);
+            updateParticles();
+        }
+
+        function gameOver(titleText) {
+            isPlaying = false;
+            cancelAnimationFrame(animationId);
+            clearInterval(timerInterval);
+            playGameOverSound();
+            
+            const titleEl = gameOverScreen.querySelector('h1');
+            titleEl.textContent = titleText;
+            
+            finalScoreEl.textContent = score;
+            gameOverScreen.classList.remove('hidden');
+            
+            // 自動 focus 輸入框，方便玩家輸入
+            setTimeout(() => playerNameInput.focus(), 100);
+        }
+
+        // 事件監聽器
+        document.getElementById('start-btn').addEventListener('click', startGame);
+        document.getElementById('restart-btn').addEventListener('click', startGame);
+        
+        document.getElementById('view-leaderboard-btn').addEventListener('click', () => {
+            initAudio();
+            showLeaderboard();
+        });
+        
+        document.getElementById('back-menu-btn').addEventListener('click', () => {
+            leaderboardScreen.classList.add('hidden');
+            startScreen.classList.remove('hidden');
+        });
+
+        document.getElementById('submit-score-btn').addEventListener('click', () => {
+            const name = playerNameInput.value.trim().toUpperCase() || 'PLAYER';
+            saveScore(name, score);
+            showLeaderboard();
+        });
+
+        // 實體鍵盤監聽
+        document.addEventListener('keydown', (e) => {
+            // 如果在遊戲結束畫面且按下 Enter，直接送出成績
+            if (!isPlaying && !gameOverScreen.classList.contains('hidden') && e.key === 'Enter') {
+                document.getElementById('submit-score-btn').click();
+                return;
+            }
+            
+            if (!isPlaying) return;
+            
+            const key = e.key.toUpperCase();
+            if (/^[A-Z]$/.test(key)) {
+                simulateKeyPress(key);
+                handleInput(key);
+            }
+        });
+
+        // 初始化佈景
+        initKeyboard();
+        updateHearts();
+        updateTimerDisplay();
+    </script>
+</body>
+</html>
